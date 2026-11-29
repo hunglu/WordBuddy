@@ -46,6 +46,9 @@ services:
     image: ${IMAGE_REGISTRY}/wordbuddy-ui:${WORDBUDDY_VERSION}
     restart: unless-stopped
     mem_limit: 64m
+    ports:
+      - "8080:80"
+      - "8443:443"
     depends_on:
       - identity-api
       - content-api
