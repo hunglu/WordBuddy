@@ -48,7 +48,6 @@ services:
     mem_limit: 64m
     ports:
       - "8080:80"
-      - "8443:443"
     depends_on:
       - identity-api
       - content-api
