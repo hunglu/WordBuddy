@@ -1,19 +1,36 @@
 ---
 title: Test — verify an implemented plan
-description: Stage 5 of the propose → plan → code → review → test → release workflow. Invokes the tester subagent to write/extend unit, integration, and E2E tests and report results.
+description: Stage 5 of the propose → plan → code → review → test → release workflow. Invokes the tester subagent to write and run tests per scope — unit, e2e, ui (default all) — and report results. Usage /test <slug> [unit] [e2e] [ui].
 status: draft
 ---
 
 ## Context
 
-Stage 5 of 6: **propose → plan → code → review → test → release**. Verification is done by the `tester` subagent
-(`.claude/agents/tester.md`), which owns unit/integration tests inside each touched service's
-existing `UnitTests`/`IntegrationTests` projects, plus the cross-cutting E2E projects
-`e2e/api/WordBuddy.E2E.Api.Tests` (.NET Playwright, API-level) and `e2e/ui` (TypeScript
-Playwright + playwright-bdd, UI-level).
+Stage 5 of 6: **propose → plan → code → review → test → release**. Verification is done by the
+`tester` subagent (`.claude/agents/tester.md`). Each test scope has its own skill:
 
-Argument: `$ARGUMENTS` is the slug. If missing, list folders under `.claude/plans/` with
-`status: reviewed` and ask Sam which one.
+| Scope | Skill | Suites |
+| --- | --- | --- |
+| `unit` | `test-unit` | `<Service>.UnitTests`, `<Service>.IntegrationTests` |
+| `e2e` | `test-e2e` | `e2e/api` (.NET Playwright), `e2e/ui` (Playwright + playwright-bdd) |
+| `ui` | `test-ui` | `playwright/` (TypeScript Playwright, real local API) |
+
+## Arguments
+
+`$ARGUMENTS` = `<slug> [scope ...]`
+
+| Call | Scope | Can merge |
+| --- | --- | --- |
+| `/test <slug>` | `all` (default) | yes, when green |
+| `/test <slug> all` | `all` | yes, when green |
+| `/test <slug> unit` | `unit` | no — partial run |
+| `/test <slug> e2e ui` | `e2e`, `ui` | no — partial run |
+
+- The first word is the slug; every later word is a scope (`unit`, `e2e`, `ui`, `all`; commas
+  also accepted). `all` together with others means `all`.
+- Unknown scope word → stop and list the valid ones. Do not guess.
+- Slug missing → list folders under `.claude/plans/` with `status: reviewed` or `needs-fixes` and
+  ask Sam which one.
 
 ## Steps
 
@@ -28,8 +45,9 @@ Argument: `$ARGUMENTS` is the slug. If missing, list folders under `.claude/plan
    Sam to run `/code <slug>` first.
 
 2. **Invoke the `tester` subagent** (via the Agent tool, `subagent_type: tester`), passing it
-   `plan.md` (to know what was built and which service(s)/frontend areas it touched) and the
-   slug. It switches to `feature/<slug>`, merges in the latest `main`, and tests that.
+   `plan.md` (to know what was built and which service(s)/frontend areas it touched), the slug
+   and the **scope**. It reads the skill of each scope and runs only those suites. It switches
+   to `feature/<slug>`, merges in the latest `main`, and tests that.
 
 3. The tester subagent writes and runs tests, and reports pass/fail. If it needed to run
    anything `ask`-gated (`docker compose up` to have live services for E2E, for example), it
@@ -41,7 +59,11 @@ Argument: `$ARGUMENTS` is the slug. If missing, list folders under `.claude/plan
    after this command). If the run taught a reusable lesson, the tester appends it to
    `docs/ai/learnings.md` (format in that file) before its commit — never to a `CLAUDE.md`.
 
-5. **Status, approval, and merge are done by the tester subagent**, in the order set by
+5. **Partial run** (scope is not `all`): the tester writes `test-report.md`, makes one commit
+   `<slug>: tests (<scope>)` + push (ask-gated) and stops. Status, living specs and board stay as
+   they were; nothing is merged. Skip to step 6.
+
+   **Full run** (`all`): **status, approval, and merge are done by the tester subagent**, in the order set by
    `.claude/agents/tester.md` (steps 1–5), with **one commit + one push per run**: resolve the PR
    (`pr:` may lag — `gh pr list --head` fallback) → verdict → not approved: one commit
    `<slug>: tests, report, needs fixes` + push, board sync **In progress** → approved: one commit
@@ -70,7 +92,8 @@ Argument: `$ARGUMENTS` is the slug. If missing, list folders under `.claude/plan
 ## Verification
 
 - `.claude/plans/<slug>/test-report.md` exists and states a clear outcome and verdict.
-- `proposal.md` status after the run is one of:
+- Partial run: `proposal.md` unchanged, one `<slug>: tests (<scope>)` commit, no merge.
+- Full run: `proposal.md` status after the run is one of:
   - `done` — and the PR is merged (`gh pr view <pr> --json state` is `MERGED`; with no PR,
     `git branch --merged main` lists `feature/<slug>`);
   - `needs-fixes` — guard or suite failure, nothing merged;
@@ -90,7 +113,7 @@ Argument: `$ARGUMENTS` is the slug. If missing, list folders under `.claude/plan
 - Board Status: Done after a merge, In progress after `needs-fixes`, or the skip reason is
   reported.
 - The tester changed only allowlisted paths (`docs/sdlc/workflow.md` → Merge guard): test
-  projects, `e2e/`, `docs/features/`, `docs/ai/learnings.md`, and in `.claude/plans/<slug>/` only `test-report.md`,
+  projects, `e2e/`, `playwright/`, `docs/features/`, `docs/ai/learnings.md`, and in `.claude/plans/<slug>/` only `test-report.md`,
   `proposal.md`, `review.md` — apart from the merge commit itself.
 
 ## Scope suggestions

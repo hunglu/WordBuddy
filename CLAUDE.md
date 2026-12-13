@@ -62,7 +62,7 @@ Full description: `docs/sdlc/workflow.md`. GitHub integration: `docs/sdlc/github
 | `/plan <slug>` | `planner` | `plan.md` + `tasks.md` → `planned` — **approval gate** |
 | `/code <slug>` | `coder` | issue assigned + board In progress, `feature/<slug>` branch, one commit + one push per run, pull request opened → `implemented` |
 | `/review <slug>` | `reviewer` | `review.md` + review posted on the PR → `reviewed` / `changes-requested` |
-| `/test <slug>` | `tester` | tests + `test-report.md`, living spec updated, PR merged on green → `done` / `needs-fixes` |
+| `/test <slug> [unit] [e2e] [ui]` | `tester` | tests per scope (default all) + `test-report.md`; full run: living spec updated, PR merged on green → `done` / `needs-fixes`; partial run: no status change |
 | `/release [version]` | — | release notes, tag, kind deploy → `released` |
 
 - One bookkeeping commit and one push per stage run (cycle); board Status follows `status:` (see docs/sdlc/github-integration.md → Board sync).

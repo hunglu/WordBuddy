@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.6.4">
+<Project Sdk="Aspire.AppHost.Sdk/17.0.1">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -10,10 +10,10 @@
 
   <!-- ADR 0001 / 0007: no ProjectReference to any service. Services are wired by path in Program.cs. -->
   <ItemGroup>
-    <PackageReference Include="Aspire.Hosting.JavaScript" Version="13.6.4" />
-    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.6.4" />
-    <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="13.6.4" />
-    <PackageReference Include="Aspire.Hosting.SqlServer" Version="13.6.4" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.SqlServer" Version="17.0.1" />
   </ItemGroup>
 
 </Project>

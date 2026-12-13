@@ -25,13 +25,30 @@ stateDiagram-v2
 | Plan | `/plan <slug>` | `plan.md`, `tasks.md` | Planned |
 | Build | `/code <slug>` | issue assigned to `@me`; `feature/<slug>`; one commit + one push; **PR** → `main` (`pr:` in proposal) | In progress |
 | Review | `/review <slug>` | `review.md` (blocker / major / nit), posted on the PR | In review (approve) / In progress (changes requested) |
-| Verify | `/test <slug>` | `test-report.md`; living spec updated; **PR merged** (`gh pr merge --merge --admin`, `Closes #n`) | Done / In progress (needs fixes) |
+| Verify | `/test <slug> [unit] [e2e] [ui]` | `test-report.md`; full run: living spec updated, **PR merged** (`gh pr merge --merge --admin`, `Closes #n`); partial run: report only | Done / In progress (needs fixes); partial: unchanged |
 | Ship | `/release` | `docs/releases/<v>.md`, git tag, kind deploy | Released |
 | Look | `/status` | all proposals + next step | — |
 
 - Each command sets its board column through **Board sync** (`github-integration.md` → Board sync), which holds the full `status:` ↔ column mapping.
 - `implemented` stays In progress; `blocked` leaves the card where it is.
 - Board sync never blocks a stage and never changes `status:`.
+
+## Test scopes
+
+`/test <slug> [unit] [e2e] [ui]` — no scope means `all`. Each scope is one skill, read by the tester.
+
+```mermaid
+flowchart LR
+    T["/test slug scope"] --> U["unit → test-unit<br/>UnitTests + IntegrationTests"]
+    T --> E["e2e → test-e2e<br/>e2e/api + e2e/ui (BDD)"]
+    T --> P["ui → test-ui<br/>playwright/ (real API)"]
+    U & E & P --> R[test-report.md]
+    R --> Q{scope = all?}
+    Q -- yes --> G[merge guard → merge]
+    Q -- no --> N["partial run: commit tests, no status change, no merge"]
+```
+
+Use a partial run to iterate on one suite; only a full run can mark a proposal `done`.
 
 ## One commit + one push per cycle
 
@@ -46,6 +63,7 @@ Each cycle makes **at most one bookkeeping commit and one push**.
 | `/review` | `<slug>: review round <n>` |
 | `/test` approved | `<slug>: tests, report, mark done` → merge |
 | `/test` not approved | `<slug>: tests, report, needs fixes` |
+| `/test` partial run (scope ≠ `all`) | `<slug>: tests (<scope>)` — status unchanged, no merge |
 | `/test`, local `main` merge conflicts | no commit; status unchanged |
 | `/test`, PR `CONFLICTING` / `UNKNOWN` after push | `mark done` + `<slug>: undo mark done — <reason>`; status ends unchanged |
 
@@ -98,10 +116,10 @@ flowchart TD
    - Anything changed on the branch after the review **does** appear — including conflict-resolution edits, which exist only in HEAD.
    - A non-zero exit from `git merge-tree` means the reviewed code conflicts with `main`; any resolution is unreviewed → guard fails. Always test the exit code: on conflict the output is not a usable `base`.
 
-   **Allowlist:** `**/*.UnitTests/**`, `**/*.IntegrationTests/**`, `e2e/**`, `docs/features/**`, `docs/ai/learnings.md`, and in `.claude/plans/<slug>/` only `test-report.md`, `proposal.md`, `review.md`.
+   **Allowlist:** `**/*.UnitTests/**`, `**/*.IntegrationTests/**`, `e2e/**`, `playwright/**`, `docs/features/**`, `docs/ai/learnings.md`, and in `.claude/plans/<slug>/` only `test-report.md`, `proposal.md`, `review.md`.
    (`review.md` is allowed because the reviewer commits it after the commit it reviewed; `plan.md` and `tasks.md` are not.)
    Any other path → do not merge; status `needs-fixes` with "changed after review — run `/review`".
-3. **Every suite ran in this session and passed.** A skipped suite is not a pass.
+3. **Full run (`all`), and every suite ran in this session and passed.** A skipped suite is not a pass; `Not applicable` (suite irrelevant to the plan) is.
 
 Consequently `/test` accepts `reviewed` **or** `needs-fixes`: a re-test after a test-only fix
 passes the guard, whereas a re-test after an application-code fix is sent back to `/review`.

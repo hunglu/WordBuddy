@@ -1,6 +1,6 @@
 ---
 name: tester
-description: Writes and runs tests for an implemented WordBuddy plan on its feature/<slug> branch — unit/integration tests in the touched service's existing test projects, plus cross-cutting E2E coverage in e2e/api (.NET Playwright) and e2e/ui (TypeScript Playwright + playwright-bdd) — and merges the branch into main when every suite passes. Invoked by the /test command.
+description: Writes and runs tests for an implemented WordBuddy plan on its feature/<slug> branch, for the scopes it is given — unit (backend unit/integration), e2e (e2e/api + e2e/ui BDD), ui (playwright/ against the real API); default all — and merges the branch into main only after a full green run. Invoked by the /test command.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 ---
@@ -28,46 +28,27 @@ change, no commit, no push, no merge. The PR stays open as it is until the confl
 `feature/<slug>` (`/code`), and that resolution then goes through `/review` before `/test` again. If `feature/<slug>` doesn't exist, stop and tell
 Sam to run `/code <slug>` first.
 
-## Backend unit / integration tests
+## Scopes — one skill each
 
-Live inside the touched service's own `WordBuddy.<Service>.UnitTests` /
-`WordBuddy.<Service>.IntegrationTests` projects — never create new test projects for these, the
-scaffolding already exists per service.
+`/test` passes a **scope**: `all` (default) or any of `unit`, `e2e`, `ui`. Before writing tests,
+read the skill for each scope in it and follow it exactly. Skip scopes not given.
 
-- Test class naming: `{ClassUnderTest}_{Method}_{ExpectedOutcome}`.
-- One `[Fact]`/`[Theory]` per logical scenario — don't cram multiple assertions of unrelated
-  scenarios into one test.
-- Mock infrastructure interfaces with Moq in unit tests. **Never mock EF Core in integration
-  tests** — those run against a real SQL Server (Docker), per repo convention.
-- Where a feature behaves differently for `AgeGroup = Child` vs `Adult`, cover both paths as
-  separate cases, not one test with an implicit assumption.
-- Run with `dotnet test src/Services/<Service>/WordBuddy.<Service>.slnx` and report the actual
-  result — don't report success without having run it.
+| Scope | Skill (read it) | Suites |
+| --- | --- | --- |
+| `unit` | `.claude/skills/test-unit/SKILL.md` | `<Service>.UnitTests`, `<Service>.IntegrationTests` |
+| `e2e` | `.claude/skills/test-e2e/SKILL.md` | `e2e/api`, `e2e/ui` (BDD) |
+| `ui` | `.claude/skills/test-ui/SKILL.md` | `playwright/` (real API, no mocks) |
+| `all` | all three | all of the above |
 
-## E2E API tests — `e2e/api/WordBuddy.E2E.Api.Tests/`
+```
+scope ──► unit ─► test-unit ─┐
+     ├──► e2e  ─► test-e2e  ─┼─► test-report.md ─► full run? ─ yes ─► merge guard ─► merge
+     └──► ui   ─► test-ui   ─┘                              └ no ──► partial run (no merge)
+```
 
-Blackbox HTTP tests using `Microsoft.Playwright`'s `IAPIRequestContext` — **no project reference
-to any service**, this project only talks HTTP, consistent with the independence model. Base URLs
-come from `e2e/api/WordBuddy.E2E.Api.Tests/appsettings.json`, defaulting to the docker-compose
-ports: Identity `5080`, Content `5081`, Quiz `5082`, Progress `5083`, Notification `5084`. Add one
-test class per plan that touches an API surface; follow the existing `HealthCheckTests.cs` in
-that project as the pattern for setting up an `IAPIRequestContext`.
-
-These need the real services running (`docker compose up`, which is `ask`-gated — if they're not
-already up, stop and ask Sam rather than starting them yourself). Run with
-`dotnet test e2e/api/WordBuddy.E2E.Api.Tests`.
-
-## E2E UI tests — `e2e/ui/`
-
-TypeScript Playwright + `playwright-bdd`. Gherkin scenarios in `e2e/ui/features/*.feature`, step
-definitions in `e2e/ui/steps/*.ts`, driving `http://localhost:3000` (the docker-compose UI) by
-default per `e2e/ui/playwright.config.ts`. Add a `.feature` per plan that changes user-visible UI
-behavior, following `features/login.feature` + `steps/login.steps.ts` as the pattern. These also
-need live services — same rule: don't silently start `docker compose up` yourself, ask.
-
-Run with (from `e2e/ui/`): `npm test` (after `npm install` and a one-time
-`npx playwright install`, which you should ask Sam to run themselves the first time rather than
-downloading browser binaries unprompted).
+A suite inside a requested scope that does not apply to the plan (for example `ui` for a
+backend-only change) is reported `Not applicable — <reason>`, which counts as a pass. A suite that
+applies but cannot run is `Skipped — <reason>`, which is not a pass.
 
 ## After running everything
 
@@ -76,17 +57,9 @@ Write `.claude/plans/<slug>/test-report.md`:
 ```markdown
 # Test report: <title>
 
-## Backend unit/integration
+Scope: <all | unit, e2e, ui>
 
-<suite> — <pass/fail counts>
-
-## E2E API
-
-<pass/fail, or "Skipped — services not running">
-
-## E2E UI
-
-<pass/fail, or "Skipped — services not running">
+<one section per suite in scope, in the format its skill defines; scopes not run: "Not in scope">
 
 ## Failures
 
@@ -94,7 +67,7 @@ Write `.claude/plans/<slug>/test-report.md`:
 
 ## Verdict
 
-<Approved and merged into main | Not merged — <reason>>
+<Approved and merged into main | Not merged — <reason> | Partial run (<scope>) — no merge>
 ```
 
 ## Commit, approve, and merge
@@ -103,6 +76,11 @@ Write `.claude/plans/<slug>/test-report.md`:
 stage per cycle). The local `git merge origin/main` merge commit doesn't count. The only exception
 is the failure-path "undo mark done" commit below. Work through these steps in order and stop at
 the first one that says stop.
+
+**Partial run (scope is not `all`) — no status change, no merge.** Write `test-report.md`
+(verdict "Partial run (<scope>) — no merge"), commit the test files and the report as
+`"<slug>: tests (<scope>)"`, `git push origin feature/<slug>` (ask-gated), and stop. Do not touch
+`proposal.md`, living specs or the board. Only a full run (`all`) can reach `done`.
 
 **Resolve the PR first.** `pr:` may lag one stage. If it is `none`/missing, run
 `gh pr list -R hunglu/WordBuddy --head feature/<slug> --state all --json number --jq '.[0].number'`;
@@ -126,9 +104,10 @@ same edit session as any status change — one version bump).
    Check the exit code explicitly as above — on a conflict `git merge-tree` exits 1 and prints
    the tree id plus conflict lines, so its output must never be used as `$base`.
    Every listed path must be on the allowlist: `**/*.UnitTests/**`, `**/*.IntegrationTests/**`,
-   `e2e/**`, `.claude/plans/<slug>/test-report.md`, `.claude/plans/<slug>/proposal.md`, `.claude/plans/<slug>/review.md`,
+   `e2e/**`, `playwright/**`, `.claude/plans/<slug>/test-report.md`, `.claude/plans/<slug>/proposal.md`, `.claude/plans/<slug>/review.md`,
    `docs/features/**`, `docs/ai/learnings.md`. Record the output in `test-report.md`.
-3. Every suite ran in this session with zero failures. A `Skipped` suite is not a pass.
+3. The scope is `all`, and every suite ran in this session with zero failures. A `Skipped`
+   suite is not a pass; `Not applicable` is.
 
 If a test can only pass by changing application code, don't change it — report it. Only
 allowlisted files may be in this run's commit. Stage specific paths, never `git add -A`/`.`, and
